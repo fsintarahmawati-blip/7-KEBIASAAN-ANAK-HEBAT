@@ -1,0 +1,576 @@
+import React, { useState, useEffect } from 'react';
+import { ChevronDown, ChevronUp, Check, Save } from 'lucide-react';
+
+// --- EDIT PANEL & RECOLORABLES (Simulasi Config) ---
+const CONFIG = {
+  texts: {
+    app_title: "Jurnal 7 Kebiasaan Anak Indonesia Hebat",
+    welcome_message: "Tulis namamu di sini...",
+    start_button_text: "Mulai Petualangan",
+    save_button_text: "Simpan Jurnal",
+    greeting_text: "Jurnal Hari Ini"
+  },
+  colors: {
+    background_color: "#f9fafb",
+    card_color: "#ffffff",
+    text_color: "#1f2937",
+    primary_color: "#37b595",
+    accent_color: "#fed935"
+  }
+};
+
+// --- DATA REFERENSI ---
+const AVATARS = ['🐯', '🐱', '🐼', '🐨', '🐰', '🐮'];
+const HABITS = [
+  { id: 'bangun', title: 'Bangun Pagi', img: 'https://i.imgur.com/ph8DfAY.png' },
+  { id: 'ibadah', title: 'Beribadah', img: 'https://i.imgur.com/rgc5kMo.png' },
+  { id: 'olahraga', title: 'Berolahraga', img: 'https://i.imgur.com/L1V2647.png' },
+  { id: 'makan', title: 'Makan', img: 'https://i.imgur.com/25KXj48.png' },
+  { id: 'belajar', title: 'Belajar', img: 'https://i.imgur.com/7B2lV5G.png' },
+  { id: 'sosial', title: 'Bermasyarakat', img: 'https://i.imgur.com/CYmktkZ.png' },
+  { id: 'tidur', title: 'Tidur Cepat', img: 'https://i.imgur.com/0BToZCa.png' }
+];
+
+const RELIGIONS = {
+  Islam: { items: ['Subuh', 'Dzuhur', 'Ashar', 'Maghrib', 'Isya'] },
+  Kristen: { items: ['Saat Teduh', 'Doa Pagi', 'Doa Makan', 'Doa Malam', 'Pujian', 'Hafal Ayat'] },
+  Katolik: { items: ['Doa Pagi', 'Doa Makan', 'Doa Malam', 'Baca Kitab', 'Rosario', 'Examen'] },
+  Hindu: { items: ['Tri Sandya Pagi', 'Tri Sandya Siang', 'Tri Sandya Sore', 'Ngejot', 'Sloka', 'Japa Mantra'] },
+  Buddha: { items: ['Puja Pagi', 'Puja Sore', 'Meditasi', 'Dana', 'Sutra'] },
+  Khonghucu: { items: ['Jing Xiang Pagi', 'Jing Xiang Sore', 'Jing Zuo', 'Kitab', 'Bakti'] }
+};
+
+const INITIAL_FORM_STATE = {
+  bangun: '',
+  ibadah_agama: '',
+  ibadah_items: {},
+  ibadah_islam_mengaji: false,
+  ibadah_islam_mengaji_text: '',
+  ibadah_islam_sunnah: false,
+  ibadah_islam_sunnah_text: '',
+  olahraga: '',
+  olahraga_lainnya: '',
+  makan_pagi: '',
+  makan_siang_tipe: '',
+  makan_siang_lainnya: '',
+  makan_malam: '',
+  belajar: '',
+  sosial: '',
+  sosial_lainnya: '',
+  tidur: ''
+};
+
+export default function App() {
+  // --- STATE ---
+  const [user, setUser] = useState(null); // { name, avatar }
+  const [loginInput, setLoginInput] = useState({ name: '', avatar: '' });
+  const [formData, setFormData] = useState(INITIAL_FORM_STATE);
+  const [expandedCard, setExpandedCard] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // --- STYLE INJECTION ---
+  useEffect(() => {
+    const link = document.createElement('link');
+    link.href = 'https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+    return () => document.head.removeChild(link);
+  }, []);
+
+  // --- LOGIC HELPER ---
+  const handleUpdateField = (field, value) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleUpdateIbadahItem = (itemKey) => {
+    setFormData(prev => ({
+      ...prev,
+      ibadah_items: {
+        ...prev.ibadah_items,
+        [itemKey]: !prev.ibadah_items[itemKey]
+      }
+    }));
+  };
+
+  const calculateProgress = () => {
+    let filledCount = 0;
+    if (formData.bangun) filledCount++;
+    if (formData.ibadah_agama) filledCount++;
+    if (formData.olahraga || formData.olahraga_lainnya) filledCount++;
+    if (formData.makan_pagi || formData.makan_siang_tipe || formData.makan_malam) filledCount++;
+    if (formData.belajar.trim().length > 0) filledCount++;
+    if (formData.sosial || formData.sosial_lainnya) filledCount++;
+    if (formData.tidur) filledCount++;
+    return (filledCount / 7) * 100;
+  };
+
+  const toggleCard = (id) => {
+    setExpandedCard(prev => prev === id ? null : id);
+  };
+
+  const handleSave = () => {
+    if (calculateProgress() === 0 || isSaving) return;
+    setIsSaving(true);
+
+    // --- DATA SDK FORMATTING ---
+    // Sesuai instruksi: checkbox disimpan sebagai "SUDAH"/"BELUM"
+    const payloadToSave = {
+      id: `journal_${Date.now()}`,
+      created_at: new Date().toISOString(),
+      user_name: user.name,
+      user_avatar: user.avatar,
+      
+      bangun_pagi: formData.bangun,
+      
+      ibadah_agama: formData.ibadah_agama,
+      ...Object.keys(formData.ibadah_items).reduce((acc, key) => {
+        // Format key misal: Islam_Subuh -> ibadah_islam_subuh
+        const safeKey = `ibadah_${key.toLowerCase().replace(/\s+/g, '_')}`;
+        acc[safeKey] = formData.ibadah_items[key] ? "SUDAH" : "BELUM";
+        return acc;
+      }, {}),
+      
+      ibadah_islam_mengaji: formData.ibadah_islam_mengaji ? "SUDAH" : "BELUM",
+      ibadah_islam_mengaji_detail: formData.ibadah_islam_mengaji_text,
+      ibadah_islam_sunnah: formData.ibadah_islam_sunnah ? "SUDAH" : "BELUM",
+      ibadah_islam_sunnah_detail: formData.ibadah_islam_sunnah_text,
+      
+      olahraga: formData.olahraga === 'Lainnya' ? formData.olahraga_lainnya : formData.olahraga,
+      
+      makan_pagi: formData.makan_pagi,
+      makan_siang: formData.makan_siang_tipe === 'Lainnya' ? formData.makan_siang_lainnya : formData.makan_siang_tipe,
+      makan_malam: formData.makan_malam,
+      
+      belajar_detail: formData.belajar,
+      
+      sosial: formData.sosial === 'Lainnya' ? formData.sosial_lainnya : formData.sosial,
+      
+      tidur_cepat: formData.tidur
+    };
+
+    console.log("Simulasi Data SDK Menyimpan:", payloadToSave);
+
+    // Simulasi network delay
+    setTimeout(() => {
+      setIsSaving(false);
+      setSaveSuccess(true);
+      setTimeout(() => {
+        setSaveSuccess(false);
+        setFormData(INITIAL_FORM_STATE);
+        setExpandedCard(null);
+      }, 2000);
+    }, 1500);
+  };
+
+  // --- STYLES HELPER ---
+  const btnClass = "rounded-2xl p-3 font-semibold text-center transition-all duration-200 border-2 select-none shadow-[0_6px_0_rgba(0,0,0,0.15)] hover:-translate-y-[2px] active:translate-y-[3px] active:shadow-[0_2px_0_rgba(0,0,0,0.15)]";
+  const btnSelected = `bg-[${CONFIG.colors.accent_color}] border-[${CONFIG.colors.primary_color}] text-gray-800`;
+  const btnUnselected = "bg-gray-100 border-transparent text-gray-500 hover:bg-gray-200";
+
+  // --- RENDERERS ---
+  if (!user) {
+    const canStart = loginInput.name.trim() !== '' && loginInput.avatar !== '';
+    return (
+      <div className={`min-h-screen bg-[${CONFIG.colors.background_color}] flex justify-center items-center font-['Fredoka'] p-4`}>
+        <div className={`w-full max-w-md bg-[${CONFIG.colors.card_color}] rounded-3xl p-8 shadow-xl flex flex-col gap-6`}>
+          <h1 className="text-3xl font-bold text-center leading-tight" style={{ color: CONFIG.colors.primary_color }}>
+            {CONFIG.texts.app_title}
+          </h1>
+          
+          <div className="space-y-4">
+            <input
+              type="text"
+              placeholder={CONFIG.texts.welcome_message}
+              className="w-full text-xl p-4 bg-gray-50 border-2 border-gray-200 rounded-2xl outline-none focus:border-[#37b595] transition-colors text-center font-medium"
+              value={loginInput.name}
+              onChange={(e) => setLoginInput({ ...loginInput, name: e.target.value })}
+            />
+            
+            <div className="text-center font-medium text-gray-500 pt-2">Pilih Avatar-mu!</div>
+            <div className="grid grid-cols-3 gap-4 place-items-center">
+              {AVATARS.map(emoji => (
+                <button
+                  key={emoji}
+                  onClick={() => setLoginInput({ ...loginInput, avatar: emoji })}
+                  className={`text-5xl w-20 h-20 flex items-center justify-center rounded-3xl transition-all duration-200 ${loginInput.avatar === emoji ? `bg-[${CONFIG.colors.accent_color}] shadow-inner scale-110` : 'bg-gray-50 hover:bg-gray-100'}`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            onClick={() => setUser(loginInput)}
+            disabled={!canStart}
+            className={`mt-4 py-4 text-xl rounded-3xl w-full transition-all duration-300 font-bold
+              ${canStart 
+                ? `bg-[${CONFIG.colors.primary_color}] text-white shadow-[0_6px_0_rgba(0,0,0,0.15)] hover:-translate-y-[2px] active:translate-y-[3px] active:shadow-[0_2px_0_rgba(0,0,0,0.15)]` 
+                : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
+          >
+            {CONFIG.texts.start_button_text}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const progressPercent = calculateProgress();
+
+  return (
+    <div className={`min-h-screen bg-[${CONFIG.colors.background_color}] flex justify-center font-['Fredoka'] text-[${CONFIG.colors.text_color}] pb-24`}>
+      <div className="w-full max-w-md bg-transparent min-h-screen relative flex flex-col">
+        
+        {/* HEADER */}
+        <div className={`bg-[${CONFIG.colors.primary_color}] text-white rounded-b-3xl p-6 shadow-md relative z-10`}>
+          <div className="flex items-center gap-4">
+            <div className="text-5xl bg-white/20 p-2 rounded-2xl">{user.avatar}</div>
+            <div>
+              <div className="text-sm opacity-80 font-medium">Hai,</div>
+              <div className="text-2xl font-bold">{user.name}</div>
+            </div>
+          </div>
+          <div className="mt-6">
+            <div className="flex justify-between text-sm font-medium mb-2">
+              <span>{CONFIG.texts.greeting_text}</span>
+              <span>{Math.round(progressPercent)}%</span>
+            </div>
+            <div className="w-full bg-white/30 h-3 rounded-full overflow-hidden">
+              <div 
+                className={`h-full bg-[${CONFIG.colors.accent_color}] transition-all duration-500 ease-out rounded-full`}
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* CARDS LIST */}
+        <div className="p-4 space-y-4 flex-1 mt-2">
+          
+          {/* 1. Bangun Pagi */}
+          <Card 
+            id="bangun" 
+            habit={HABITS[0]} 
+            isExpanded={expandedCard === 'bangun'} 
+            onToggle={() => toggleCard('bangun')}
+            isFilled={!!formData.bangun}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              {['04:00', '04:30', '05:00', '05:30'].map(time => (
+                <button
+                  key={time}
+                  onClick={() => handleUpdateField('bangun', time)}
+                  className={`${btnClass} ${formData.bangun === time ? btnSelected : btnUnselected}`}
+                >
+                  {time}
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          {/* 2. Beribadah */}
+          <Card 
+            id="ibadah" 
+            habit={HABITS[1]} 
+            isExpanded={expandedCard === 'ibadah'} 
+            onToggle={() => toggleCard('ibadah')}
+            isFilled={!!formData.ibadah_agama}
+          >
+            {!formData.ibadah_agama ? (
+              <div className="grid grid-cols-2 gap-3">
+                {Object.keys(RELIGIONS).map(agama => (
+                  <button
+                    key={agama}
+                    onClick={() => handleUpdateField('ibadah_agama', agama)}
+                    className={`${btnClass} ${btnUnselected}`}
+                  >
+                    {agama}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-4 animate-in fade-in zoom-in duration-300">
+                <div className="flex justify-between items-center bg-[${CONFIG.colors.accent_color}]/20 p-3 rounded-2xl">
+                  <span className="font-bold text-[${CONFIG.colors.primary_color}]">Agama: {formData.ibadah_agama}</span>
+                  <button onClick={() => handleUpdateField('ibadah_agama', '')} className="text-xs text-gray-500 underline font-medium">Ganti</button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {RELIGIONS[formData.ibadah_agama].items.map(item => {
+                    const key = `${formData.ibadah_agama}_${item}`;
+                    const isChecked = formData.ibadah_items[key];
+                    return (
+                      <button
+                        key={item}
+                        onClick={() => handleUpdateIbadahItem(key)}
+                        className={`flex items-center gap-2 p-3 rounded-2xl border-2 transition-all text-left font-medium ${isChecked ? `bg-[${CONFIG.colors.accent_color}]/20 border-[${CONFIG.colors.primary_color}]` : 'bg-gray-50 border-gray-100 text-gray-600'}`}
+                      >
+                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${isChecked ? `bg-[${CONFIG.colors.primary_color}] border-[${CONFIG.colors.primary_color}] text-white` : 'border-gray-300 bg-white'}`}>
+                          {isChecked && <Check size={14} strokeWidth={4} />}
+                        </div>
+                        <span className="text-sm leading-tight">{item}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Khusus Islam */}
+                {formData.ibadah_agama === 'Islam' && (
+                  <div className="space-y-3 pt-2 border-t-2 border-gray-100">
+                    <div>
+                      <button 
+                        onClick={() => handleUpdateField('ibadah_islam_mengaji', !formData.ibadah_islam_mengaji)}
+                        className={`w-full flex items-center gap-2 p-3 rounded-2xl border-2 transition-all font-medium ${formData.ibadah_islam_mengaji ? `bg-[${CONFIG.colors.accent_color}]/20 border-[${CONFIG.colors.primary_color}]` : 'bg-gray-50 border-gray-100 text-gray-600'}`}
+                      >
+                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${formData.ibadah_islam_mengaji ? `bg-[${CONFIG.colors.primary_color}] border-[${CONFIG.colors.primary_color}] text-white` : 'border-gray-300 bg-white'}`}>
+                          {formData.ibadah_islam_mengaji && <Check size={14} strokeWidth={4} />}
+                        </div>
+                        Mengaji
+                      </button>
+                      {formData.ibadah_islam_mengaji && (
+                        <input 
+                          type="text" 
+                          placeholder="Surat/Ayat apa?" 
+                          className="w-full mt-2 p-3 bg-gray-50 border-2 border-gray-200 rounded-xl text-sm outline-none focus:border-[#37b595]"
+                          value={formData.ibadah_islam_mengaji_text}
+                          onChange={(e) => handleUpdateField('ibadah_islam_mengaji_text', e.target.value)}
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <button 
+                        onClick={() => handleUpdateField('ibadah_islam_sunnah', !formData.ibadah_islam_sunnah)}
+                        className={`w-full flex items-center gap-2 p-3 rounded-2xl border-2 transition-all font-medium ${formData.ibadah_islam_sunnah ? `bg-[${CONFIG.colors.accent_color}]/20 border-[${CONFIG.colors.primary_color}]` : 'bg-gray-50 border-gray-100 text-gray-600'}`}
+                      >
+                         <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${formData.ibadah_islam_sunnah ? `bg-[${CONFIG.colors.primary_color}] border-[${CONFIG.colors.primary_color}] text-white` : 'border-gray-300 bg-white'}`}>
+                          {formData.ibadah_islam_sunnah && <Check size={14} strokeWidth={4} />}
+                        </div>
+                        Sholat Sunnah
+                      </button>
+                      {formData.ibadah_islam_sunnah && (
+                        <input 
+                          type="text" 
+                          placeholder="Sunnah apa?" 
+                          className="w-full mt-2 p-3 bg-gray-50 border-2 border-gray-200 rounded-xl text-sm outline-none focus:border-[#37b595]"
+                          value={formData.ibadah_islam_sunnah_text}
+                          onChange={(e) => handleUpdateField('ibadah_islam_sunnah_text', e.target.value)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+
+          {/* 3. Berolahraga */}
+          <Card 
+            id="olahraga" 
+            habit={HABITS[2]} 
+            isExpanded={expandedCard === 'olahraga'} 
+            onToggle={() => toggleCard('olahraga')}
+            isFilled={!!formData.olahraga}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              {['Senam', 'Lari', 'Sepeda', 'Sepak Bola', 'Lainnya'].map(item => (
+                <button
+                  key={item}
+                  onClick={() => handleUpdateField('olahraga', item)}
+                  className={`${btnClass} ${formData.olahraga === item ? btnSelected : btnUnselected}`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+            {formData.olahraga === 'Lainnya' && (
+              <input 
+                type="text" 
+                placeholder="Tulis olahraga apa (contoh: Renang)" 
+                className="w-full mt-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-xl outline-none focus:border-[#37b595]"
+                value={formData.olahraga_lainnya}
+                onChange={(e) => handleUpdateField('olahraga_lainnya', e.target.value)}
+              />
+            )}
+          </Card>
+
+          {/* 4. Makan */}
+          <Card 
+            id="makan" 
+            habit={HABITS[3]} 
+            isExpanded={expandedCard === 'makan'} 
+            onToggle={() => toggleCard('makan')}
+            isFilled={!!formData.makan_pagi || !!formData.makan_siang_tipe || !!formData.makan_malam}
+          >
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-bold text-gray-500 ml-1 mb-1 block">Sarapan Pagi</label>
+                <input 
+                  type="text" placeholder="Makan apa pagi ini?" 
+                  className="w-full p-3 bg-gray-50 border-2 border-gray-200 rounded-xl outline-none focus:border-[#37b595]"
+                  value={formData.makan_pagi} onChange={(e) => handleUpdateField('makan_pagi', e.target.value)}
+                />
+              </div>
+              <div className="p-3 bg-blue-50/50 rounded-2xl border-2 border-blue-50">
+                <label className="text-sm font-bold text-gray-500 ml-1 mb-2 block">Makan Siang</label>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <button onClick={() => handleUpdateField('makan_siang_tipe', 'MBG')} className={`${btnClass} ${formData.makan_siang_tipe === 'MBG' ? btnSelected : btnUnselected} !p-2 !text-sm`}>Makan Bergizi Gratis (MBG)</button>
+                  <button onClick={() => handleUpdateField('makan_siang_tipe', 'Lainnya')} className={`${btnClass} ${formData.makan_siang_tipe === 'Lainnya' ? btnSelected : btnUnselected} !p-2 !text-sm`}>Menu Lainnya</button>
+                </div>
+                {formData.makan_siang_tipe === 'Lainnya' && (
+                   <input 
+                    type="text" placeholder="Makan siang apa?" 
+                    className="w-full p-3 bg-white border-2 border-gray-200 rounded-xl outline-none focus:border-[#37b595] text-sm mt-1"
+                    value={formData.makan_siang_lainnya} onChange={(e) => handleUpdateField('makan_siang_lainnya', e.target.value)}
+                  />
+                )}
+              </div>
+              <div>
+                <label className="text-sm font-bold text-gray-500 ml-1 mb-1 block">Makan Malam</label>
+                <input 
+                  type="text" placeholder="Makan apa malam ini?" 
+                  className="w-full p-3 bg-gray-50 border-2 border-gray-200 rounded-xl outline-none focus:border-[#37b595]"
+                  value={formData.makan_malam} onChange={(e) => handleUpdateField('makan_malam', e.target.value)}
+                />
+              </div>
+            </div>
+          </Card>
+
+          {/* 5. Belajar */}
+          <Card 
+            id="belajar" 
+            habit={HABITS[4]} 
+            isExpanded={expandedCard === 'belajar'} 
+            onToggle={() => toggleCard('belajar')}
+            isFilled={formData.belajar.trim().length > 0}
+          >
+            <textarea 
+              rows="4" 
+              placeholder="Ceritakan apa yang kamu pelajari hari ini..." 
+              className="w-full p-4 bg-gray-50 border-2 border-gray-200 rounded-2xl outline-none focus:border-[#37b595] resize-none"
+              value={formData.belajar}
+              onChange={(e) => handleUpdateField('belajar', e.target.value)}
+            />
+          </Card>
+
+          {/* 6. Bermasyarakat */}
+          <Card 
+            id="sosial" 
+            habit={HABITS[5]} 
+            isExpanded={expandedCard === 'sosial'} 
+            onToggle={() => toggleCard('sosial')}
+            isFilled={!!formData.sosial}
+          >
+             <div className="grid grid-cols-2 gap-3">
+              {['Bantu Teman', 'Sapa Guru', 'Gotong Royong', 'Sedekah', 'Lainnya'].map(item => (
+                <button
+                  key={item}
+                  onClick={() => handleUpdateField('sosial', item)}
+                  className={`${btnClass} ${formData.sosial === item ? btnSelected : btnUnselected}`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+            {formData.sosial === 'Lainnya' && (
+              <input 
+                type="text" 
+                placeholder="Kebaikan apa? (contoh: Beri makan kucing)" 
+                className="w-full mt-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-xl outline-none focus:border-[#37b595]"
+                value={formData.sosial_lainnya}
+                onChange={(e) => handleUpdateField('sosial_lainnya', e.target.value)}
+              />
+            )}
+          </Card>
+
+          {/* 7. Tidur Cepat */}
+          <Card 
+            id="tidur" 
+            habit={HABITS[6]} 
+            isExpanded={expandedCard === 'tidur'} 
+            onToggle={() => toggleCard('tidur')}
+            isFilled={!!formData.tidur}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              {['20:00', '20:30', '21:00', '>21:00'].map(time => (
+                <button
+                  key={time}
+                  onClick={() => handleUpdateField('tidur', time)}
+                  className={`${btnClass} ${formData.tidur === time ? btnSelected : btnUnselected}`}
+                >
+                  {time}
+                </button>
+              ))}
+            </div>
+          </Card>
+
+        </div>
+
+        {/* SAVE SECTION */}
+        <div className="p-4 bg-white/50 backdrop-blur-md sticky bottom-0 border-t border-gray-100 z-20 pb-8">
+           {saveSuccess && (
+            <div className={`mb-4 bg-[${CONFIG.colors.card_color}] border-2 border-[${CONFIG.colors.primary_color}] text-[${CONFIG.colors.primary_color}] font-bold p-4 rounded-3xl text-center shadow-lg animate-in slide-in-from-bottom-5 fade-in duration-300 flex items-center justify-center gap-2`}>
+              ✨ Jurnal berhasil disimpan!
+            </div>
+          )}
+          <button
+            onClick={handleSave}
+            disabled={progressPercent === 0 || isSaving || saveSuccess}
+            className={`w-full py-4 text-xl rounded-3xl font-bold transition-all duration-300 flex items-center justify-center gap-2
+              ${progressPercent > 0 && !isSaving && !saveSuccess
+                ? `bg-[${CONFIG.colors.primary_color}] text-white shadow-[0_6px_0_rgba(0,0,0,0.15)] hover:-translate-y-[2px] active:translate-y-[3px] active:shadow-[0_2px_0_rgba(0,0,0,0.15)]` 
+                : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
+          >
+            {isSaving ? (
+               <>💾 Menyimpan...</>
+            ) : saveSuccess ? (
+              <>✅ Selesai</>
+            ) : (
+               <><Save size={24} /> {CONFIG.texts.save_button_text}</>
+            )}
+          </button>
+          
+          <div className="text-center mt-6 text-xs font-medium text-gray-400 opacity-60">
+            dari Noval Firdaus untuk Anak Indonesia Hebat - 2026
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+// --- SUB COMPONENT ---
+function Card({ habit, isExpanded, onToggle, isFilled, children }) {
+  return (
+    <div className={`bg-[${CONFIG.colors.card_color}] border-2 ${isFilled ? `border-[${CONFIG.colors.primary_color}]/50` : 'border-gray-100'} rounded-3xl overflow-hidden shadow-sm transition-all duration-300`}>
+      <div 
+        onClick={onToggle}
+        className={`flex items-center justify-between p-4 cursor-pointer select-none transition-colors hover:bg-gray-50 ${isExpanded ? 'bg-gray-50' : ''}`}
+      >
+        <div className="flex items-center gap-3">
+           <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isFilled ? `bg-[${CONFIG.colors.accent_color}]/30` : 'bg-gray-100'}`}>
+              <img 
+                src={habit.img} 
+                alt={habit.title} 
+                className="w-8 h-8 object-contain drop-shadow-sm"
+                onError={(e) => e.target.style.display = 'none'}
+              />
+           </div>
+           <span className="text-lg font-bold">{habit.title}</span>
+        </div>
+        <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isFilled ? `bg-[${CONFIG.colors.primary_color}] text-white` : 'bg-gray-100 text-gray-400'}`}>
+          {isExpanded ? <ChevronUp size={20} /> : (isFilled ? <Check size={18} strokeWidth={3} /> : <ChevronDown size={20} />)}
+        </div>
+      </div>
+      
+      <div 
+        className={`overflow-hidden transition-all duration-300 ease-in-out ${isExpanded ? 'max-h-[800px] opacity-100' : 'max-h-0 opacity-0'}`}
+      >
+        <div className="p-4 pt-0 border-t-2 border-gray-50 mt-2">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
